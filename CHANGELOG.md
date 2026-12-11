@@ -70,6 +70,14 @@ The version stamped into builds is generated from the most recent
   `<errno.h>`, and `net/netdb.h` / `net/poll.h` include their headers by
   path (`tests/sdk/net-include-dir-test.sh`).
 
+- newlib's `libc.a`, `libg.a` and `libm.a` (PPU and SPU) get the same
+  member order on every build host.  newlib's `AWK_UNIQUE_OBJS` printed the
+  object list with `for (i in objs)`, whose order differs between gawk,
+  mawk and the BSD awk of macOS, so linked programs placed the same
+  functions at different addresses on each host
+  (`patches/ppu/newlib-4.x/0022`, `patches/spu/newlib-4.x/0006`; rebuild
+  the toolchain to pick it up).
+
 ## [v0.36.0] — 2026-12-10
 
 ### Added
