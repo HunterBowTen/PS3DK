@@ -20,6 +20,35 @@ The version stamped into builds is generated from the most recent
   Homebrew's tools, with no Docker or Rosetta (`docs/building.md`, "macOS
   (Homebrew)").  On macOS `env.sh` needs bash 4+ and puts Homebrew's GNU
   make, patch, bison, flex and libtool first on `PATH`.
+- **`libmstream` batch 2**: per-stream bus routing
+  (`cellMSStreamSetRouting` / `Dry` / `Wet`, `ClearRouting`, `GetRouting`,
+  `GetRoutingMask`, `GetRoutingWetDry`, `SetWetInGains`, `SetSub`),
+  `cellMSStreamSetPitch`, the read skips, volume envelopes (`cellMSEnvSetup`,
+  envelope bypass, `cellMSStreamGetCurrentEnv`, release through
+  `cellMSCoreStop(CELL_MS_KEYOFF)`) and priority banks
+  (`cellMSStreamSetPriorityLevel` / `Bank` / `BankThreshold` /
+  `BankMaxLimit` and their getters).
+- **`<sys/ipc.h>` and `<sys/shm.h>`** (in `librt`), so code written for
+  System V IPC builds: lv2 has none, so `shmget`, `shmat`, `shmdt` and
+  `shmctl` fail with `ENOSYS`, which ported code can test for.  `ftok`
+  works, keyed on the path and id
+  ([docs/sdk/posix-ipc-shm.md](docs/sdk/posix-ipc-shm.md)).  Sample:
+  `samples/lv2/hello-ppu-shm`.
+- **`<dlfcn.h>`, dynamic loading over PRX modules** (in `librt`):
+  `dlopen` loads and starts a PRX, `dlsym` finds an export by name (through
+  the same name hash the stub libraries use), `dlclose` stops and unloads
+  it, and `dlerror` reports per thread.  Works in both ILP32 and `-mlp64`
+  ([docs/sdk/posix-dlfcn.md](docs/sdk/posix-dlfcn.md)).  Samples:
+  `samples/sprx/module-export` (`sample-dlfcn-loader`,
+  `sample-dlfcn-loader-lp64`).
+- **`<sys/mman.h>`, POSIX memory mapping** (in `librt`): anonymous `mmap`
+  and `munmap` over lv2 user memory in 64 KiB pages, zero-filled, plus
+  `mprotect`, `msync`, `madvise`, `posix_madvise`, `mlock`, `munlock`,
+  `mlockall` and `munlockall`.  lv2 cannot map files or protect pages, so
+  file mappings (`ENODEV`), `MAP_FIXED`, `PROT_NONE`, `PROT_EXEC` and
+  read-only protection (`ENOTSUP`) are refused rather than ignored
+  ([docs/sdk/posix-mman.md](docs/sdk/posix-mman.md)).  Sample:
+  `samples/lv2/hello-ppu-mman`.
 
 ### Changed
 
@@ -32,6 +61,14 @@ The version stamped into builds is generated from the most recent
   their layouts are unchanged.  Define `PS3DK_NO_POSIX_STAT_TIME_MACROS` for
   the old behaviour (`patches/psl1ght/0003`,
   `tests/sdk/stat-time-macros-test.sh`).
+- **`libmstream` mixing**: streams reach the output through sub-buses and bus
+  volumes (`cellMSCoreSetVolume*` on a bus); every bus volume, the master's
+  included, starts at 0, so set the master volume before anything is heard.
+  Resampling is linear up to half the output rate and Catmull-Rom above it;
+  streams fade in over their first period after play and resume, and fade out
+  over one period after pause or `CELL_MS_STOP`.
+- **`libmstream` internal symbols** now use the reserved `__ps3dk_ms_` prefix,
+  so they cannot collide with application names.
 
 ### Fixed
 
