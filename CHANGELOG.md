@@ -15,6 +15,11 @@ The version stamped into builds is generated from the most recent
 
 ### Added
 
+- **Native macOS (Apple silicon) build host.**  The toolchain, PSL1GHT,
+  stub archives, portlibs and SDK build from source on macOS arm64 with
+  Homebrew's tools, with no Docker or Rosetta (`docs/building.md`, "macOS
+  (Homebrew)").  On macOS `env.sh` needs bash 4+ and puts Homebrew's GNU
+  make, patch, bison, flex and libtool first on `PATH`.
 - **`libmstream` batch 2**: per-stream bus routing
   (`cellMSStreamSetRouting` / `Dry` / `Wet`, `ClearRouting`, `GetRouting`,
   `GetRoutingMask`, `GetRoutingWetDry`, `SetWetInGains`, `SetSub`),
@@ -47,6 +52,15 @@ The version stamped into builds is generated from the most recent
 
 ### Changed
 
+- **`<sys/stat.h>` keeps the POSIX `st_atime`, `st_mtime` and `st_ctime`
+  macros**, which POSIX.1-2008 and later require, so portable code such as
+  `sb.st_mtime` compiles again.  `CellFsStat`, `sysFSStat`,
+  `CellSaveDataDirStat` and `CellSaveDataFileStat` declare each time member
+  in an anonymous union with an `st_atim.tv_sec` spelling of the same bytes,
+  so `st.st_mtime` reads the right field on them with or without the macros;
+  their layouts are unchanged.  Define `PS3DK_NO_POSIX_STAT_TIME_MACROS` for
+  the old behaviour (`patches/psl1ght/0003`,
+  `tests/sdk/stat-time-macros-test.sh`).
 - **`libmstream` mixing**: streams reach the output through sub-buses and bus
   volumes (`cellMSCoreSetVolume*` on a bus); every bus volume, the master's
   included, starts at 0, so set the master volume before anything is heard.
@@ -55,6 +69,59 @@ The version stamped into builds is generated from the most recent
   over one period after pause or `CELL_MS_STOP`.
 - **`libmstream` internal symbols** now use the reserved `__ps3dk_ms_` prefix,
   so they cannot collide with application names.
+
+### Fixed
+
+- GDB 14.2 builds with clang 20 and newer (`patches/ppu/gdb-14.x/0002`).
+- `fself` no longer reads one byte before its input for an ELF without a
+  `.sceversion` section (`patches/psl1ght/0028`).
+- `librt.a` gets the same member order on every host (`LC_COLLATE=C`), and
+  `build-runtime-lv2.sh` no longer uses GNU-only `install -D`.
+- `install-host-tools.sh` finds the Rust tools under `CARGO_TARGET_DIR`
+  when it is set.
+
+- **The linker removes the `.opd` descriptors of functions that are not
+  linked.**  Descriptors of functions dropped by `--gc-sections`, and of C++
+  inline functions whose COMDAT copy came from another object, stayed in
+  `.opd` with an entry address of 0 (2,247 of 4,114 in a small C++ program).
+  RPCS3 rejects such an `.opd` and then finds functions only by scanning:
+  the program took 2-2.6 times the memory and 2.3 times longer to boot, and
+  with 4 LLVM threads could exceed a 4 GB container.  The same program now
+  links with 1,867 descriptors, none zero, and RPCS3 finds 1,747 functions
+  instead of 321 (`patches/ppu/binutils-2.42/0010`,
+  `tests/sdk/opd-unused-descriptors-test.sh`; relink to pick it up).
+  Post-link workarounds that fill zero descriptors are no longer needed.
+
+- `netSetSockOpt` and `netGetSockOpt` (the PSL1GHT raw socket family)
+  convert `SO_RCVTIMEO` / `SO_SNDTIMEO` between `struct timeval` and the
+  `{s64 sec; s64 usec}` that lv2 reads, as `setsockopt`, `getsockopt`,
+  `select` and `netSelect` already did.  Under ILP32 `tv_usec` is 4 bytes
+  followed by 4 bytes of padding, so lv2 took `tv_usec << 32` plus the
+  padding: silently wrong timeouts on hardware, and RPCS3 killed the thread
+  with a narrowing error (`tests/regression/libnet` now covers it).
+
+- With `$PS3DK/ppu/include/net` on the include path (as PSL1GHT-era
+  Makefiles have it), `<errno.h>`, `<netdb.h>` and `<poll.h>` resolved to
+  the `net/` wrappers and declared nothing: `errno`, `EINTR`, `struct pollfd`
+  were undeclared.  `net/errno.h` now forwards to the C library's
+  `<errno.h>`, and `net/netdb.h` / `net/poll.h` include their headers by
+  path (`tests/sdk/net-include-dir-test.sh`).
+
+- newlib's `libc.a`, `libg.a` and `libm.a` (PPU and SPU) get the same
+  member order on every build host.  newlib's `AWK_UNIQUE_OBJS` printed the
+  object list with `for (i in objs)`, whose order differs between gawk,
+  mawk and the BSD awk of macOS, so linked programs placed the same
+  functions at different addresses on each host
+  (`patches/ppu/newlib-4.x/0022`, `patches/spu/newlib-4.x/0006`; rebuild
+  the toolchain to pick it up).
+
+- `build-psl1ght.sh` no longer leaves PSL1GHT's old `sprxlinker` in
+  `$PS3DEV/bin` when the PS3DK fork was not built in the tree (host tools
+  from a release, then `build-sdk.sh --no-host-tools`): every SELF then
+  failed at `make_self` with "elf does not have a prx parameter section."
+  `build-runtime-lv2.sh` now builds the fork if it can, or restores the
+  copy that was installed before PSL1GHT's install, and warns if neither is
+  possible.
 
 ## [v0.36.0] — 2026-12-10
 

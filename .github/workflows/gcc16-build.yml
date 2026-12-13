@@ -76,7 +76,10 @@ jobs:
               bison flex libgmp-dev libmpfr-dev libmpc-dev libisl-dev \
               zlib1g-dev libreadline-dev libncurses-dev libexpat1-dev \
               libssl-dev libelf-dev python3 python3-dev git wget patch \
-              autoconf automake libtool zip unzip
+              autoconf automake libtool zip unzip \
+              libasound2-dev pkg-config
+          # libasound2-dev + pkg-config: install-host-tools.sh builds the whole
+          # tools workspace, and xmb-media's cpal audio preview needs alsa-sys.
 
       - uses: dtolnay/rust-toolchain@stable
 
