@@ -7,7 +7,8 @@
  * - rsxSetVertexProgramConstants with 48 floats: one 32-float packet, both
  *   16-float halves from their own source, then a 16-float remainder copied
  *   as float bit patterns (not converted to integers);
- * - rsxSetTimeStamp: a two-word packet with the report index in word 1;
+ * - rsxSetTimeStamp: a two-word packet, word 1 a zpass report (type 1 in
+ *   the top byte, as cellGcmSetTimeStamp writes) at the report index;
  * - rsxDrawVertexBegin: the vertex-file invalidate (three zero words,
  *   non-incrementing) then BEGIN_END(type), six words;
  * - PSL1GHT's vdecH264Info has CellVdecAvcInfo's size and member offsets;
@@ -109,7 +110,7 @@ int main(void)
 	reset();
 	rsxSetTimeStamp(&ctx, 5);
 	{
-		const u32 want[2] = { header(QUERY_GET, 1), (5u << 4) | 0x10000000u };
+		const u32 want[2] = { header(QUERY_GET, 1), (1u << 24) | (5u << 4) };
 		unsigned i, n = (unsigned)(ctx.current - buf);
 		if (n != 2)
 			fails++, printf("LIBRSX_CMDS_FAIL SetTimeStamp wrote %u words, want 2\n", n);
